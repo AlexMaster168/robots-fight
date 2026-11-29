@@ -132,10 +132,14 @@ namespace RobotsFight
                 Label(new Rect(W / 2 - 80, 84, 160, 34), FormatTime(m.TimeLeft), SMid, Color.white);
 
             DrawRadar(m);
-            Label(new Rect(20, 244, 220, 24), m.Map.Name + (m.Map.Gravity < 1f ? $" · гравитация ×{m.Map.Gravity:0.##}" : ""),
+            Label(new Rect(20, 244, 420, 24), m.Map.Name + (m.Map.Gravity < 1f ? $" · гравитация ×{m.Map.Gravity:0.##}" : ""),
                 STinyLeft, new Color(0.7f, 1f, 0.8f, 0.85f));
-            if (alive && body.transform.position.y < 0.8f && m.Arena.InLava(body.transform.position))
-                CenterText(560, "ЛАВА! Уходи или взлетай!", SMidCenter, Mathf.Repeat(Time.time, 0.4f) < 0.2f ? Palette.Red : Palette.Gold);
+            if (alive && !body.Hovering && body.transform.position.y < 0.8f && m.Arena.InLava(body.transform.position))
+                CenterText(560, $"{m.Map.Hazard.Name.ToUpper()}! Уходи или взлетай!", SMidCenter, Mathf.Repeat(Time.time, 0.4f) < 0.2f ? Palette.Red : Palette.Gold);
+            if (alive && body.Stunned)
+                CenterText(610, "ЭМИ — ОРУЖИЕ ЗАГЛУШЕНО", SMidCenter, Mathf.Repeat(Time.time, 0.3f) < 0.15f ? Catalog.Emp.Color : Color.white);
+            if (alive && body.Overdrive)
+                CenterText(610, "ФОРСАЖ", SMidCenter, new Color(1f, 0.45f, 0.2f));
             DrawFeed(m);
 
             // Урон по нам — красная рамка

@@ -52,8 +52,16 @@ namespace RobotsFight
         public bool Healing => Time.time < medkitUntil;
         float medkitReadyAt, shieldItemReadyAt, medkitUntil;
 
+        // Новые способности: форсаж, ЭМИ (оглушение), телепорт, турель
+        public const float OverdriveTime = 5f, OverdriveFireMult = 1.8f, OverdriveSpeedMult = 1.3f, BlinkDistance = 24f;
+        public bool Overdrive => Time.time < overdriveUntil;
+        public bool Stunned => Time.time < stunnedUntil;
+        public bool Hovering => Def.Chassis == Chassis.Hover;
+        float overdriveUntil, stunnedUntil;
+        Transform overdriveFx, stunFx, hoverFx;
+
         // Счётчики для автотеста
-        public static int VaultCount, FlightCount, HowitzerCount, MedkitCount, ShieldItemCount;
+        public static int VaultCount, FlightCount, HowitzerCount, MedkitCount, ShieldItemCount, AbilityCount;
 
         public Vector3 Velocity { get; private set; }
         public float Height => Cc.height;
@@ -111,7 +119,7 @@ namespace RobotsFight
             float s = def.Scale;
             Cc = gameObject.AddComponent<CharacterController>();
             Cc.height = hipY + 1.15f * s;
-            Cc.radius = (def.Chassis == Chassis.Tracks ? 1.1f : 0.95f) * s;
+            Cc.radius = (def.Chassis == Chassis.Tracks || def.Chassis == Chassis.Hover ? 1.1f : 0.95f) * s;
             Cc.center = Vector3.up * (Cc.height * 0.5f);
             Cc.stepOffset = 0.5f;
             Cc.slopeLimit = 50f;
@@ -166,6 +174,23 @@ namespace RobotsFight
                     Shapes.Prim(PrimitiveType.Cube, root, new Vector3(0, 0.75f * s, 0), new Vector3(1.1f, 0.5f, 1.9f) * s, metal);
                     break;
 
+                case Chassis.Hover:
+                    // Парящая платформа: диск, сопла по бокам и светящееся кольцо антиграва снизу
+                    hipY = 1.25f * s;
+                    Shapes.Prim(PrimitiveType.Cylinder, root, new Vector3(0, 0.95f * s, 0), new Vector3(1.9f, 0.18f, 1.9f) * s, dark);
+                    Shapes.Prim(PrimitiveType.Cylinder, root, new Vector3(0, 0.75f * s, 0), new Vector3(1.4f, 0.12f, 1.4f) * s, metal);
+                    hoverFx = Shapes.Prim(PrimitiveType.Cylinder, root, new Vector3(0, 0.55f * s, 0), new Vector3(1.2f, 0.04f, 1.2f) * s,
+                        new Color(1f, 0.55f, 0.15f), glow: true);
+                    for (int i = -1; i <= 1; i += 2)
+                    {
+                        var pod = Shapes.Prim(PrimitiveType.Cylinder, root, new Vector3(1.05f * i * s, 0.9f * s, 0), new Vector3(0.45f, 0.5f, 0.45f) * s, metal);
+                        pod.localRotation = Quaternion.Euler(90, 0, 0);
+                        Shapes.Prim(PrimitiveType.Cube, root, new Vector3(1.05f * i * s, 0.9f * s, -0.52f * s), new Vector3(0.3f, 0.3f, 0.05f) * s,
+                            new Color(1f, 0.55f, 0.15f), glow: true);
+                    }
+                    Shapes.Prim(PrimitiveType.Cube, root, new Vector3(0, hipY, 0), new Vector3(1.0f, 0.35f, 0.9f) * s, dark);
+                    break;
+
                 default: // Biped
                     hipY = 1.3f * s;
                     for (int i = -1; i <= 1; i += 2)
@@ -198,7 +223,7 @@ namespace RobotsFight
                 var pivot = Shapes.Node("Gun", torso, mount);
                 var muzzle = BuildGun(pivot, Def.Weapons[i], s, dark, metal);
                 gunPivots.Add(pivot);
-                Weapons.Add(new Weapon(Def.Weapons[i], muzzle));
+                Weapons.Add(new Weapon(Def.Weapons[i], muzzle) { Spinner = pivot.Find("Spin") });
             }
 
             // Меч за спиной
@@ -234,6 +259,15 @@ namespace RobotsFight
                 Shapes.Prim(PrimitiveType.Sphere, jetFx, new Vector3(0.35f * i * s, 0, 0), new Vector3(0.35f, 0.7f, 0.35f) * s, new Color(1f, 0.55f, 0.1f), glow: true);
             jetFx.gameObject.SetActive(false);
 
+            overdriveFx = Shapes.Node("Overdrive", torso, Vector3.zero);
+            for (int i = -1; i <= 1; i += 2)
+                Shapes.Prim(PrimitiveType.Cube, overdriveFx, new Vector3(0.7f * i * s, 0.4f * s, -0.05f * s), new Vector3(0.06f, 0.9f, 1.1f) * s,
+                    new Color(1f, 0.3f, 0.1f), glow: true);
+            overdriveFx.gameObject.SetActive(false);
+
+            stunFx = Shapes.Prim(PrimitiveType.Sphere, torso, new Vector3(0, 1.3f * s, 0), new Vector3(1.6f, 0.15f, 1.6f) * s, Catalog.Emp.Color, glow: true);
+            stunFx.gameObject.SetActive(false);
+
             return hipY;
         }
 
@@ -266,6 +300,66 @@ namespace RobotsFight
                     Shapes.Prim(PrimitiveType.Cube, pivot, new Vector3(0.13f * s, 0, 1.3f * s), new Vector3(0.07f, 0.22f, 2.0f) * s, dark);
                     Shapes.Prim(PrimitiveType.Cube, pivot, new Vector3(0, 0, 1.2f * s), new Vector3(0.06f, 0.06f, 1.8f) * s, w.Color, glow: true);
                     len = 2.3f;
+                    break;
+                case GunModel.Minigun:
+                {
+                    Shapes.Prim(PrimitiveType.Cube, pivot, new Vector3(0, 0, 0.1f * s), new Vector3(0.48f, 0.48f, 0.7f) * s, metal);
+                    var spin = Shapes.Node("Spin", pivot, new Vector3(0, 0, 0.45f * s));
+                    for (int k = 0; k < 6; k++)
+                    {
+                        float a = k * 60f * Mathf.Deg2Rad;
+                        var b = Shapes.Prim(PrimitiveType.Cylinder, spin, new Vector3(Mathf.Cos(a) * 0.13f * s, Mathf.Sin(a) * 0.13f * s, 0.6f * s),
+                            new Vector3(0.08f, 0.6f, 0.08f) * s, dark);
+                        b.localRotation = Quaternion.Euler(90, 0, 0);
+                    }
+                    Shapes.Prim(PrimitiveType.Cylinder, spin, new Vector3(0, 0, 0.9f * s), new Vector3(0.38f, 0.04f, 0.38f) * s, metal)
+                        .localRotation = Quaternion.Euler(90, 0, 0);
+                    len = 1.7f;
+                    break;
+                }
+                case GunModel.Laser:
+                    Shapes.Prim(PrimitiveType.Cube, pivot, new Vector3(0, 0, 0.3f * s), new Vector3(0.32f, 0.4f, 1.1f) * s, metal);
+                    Shapes.Prim(PrimitiveType.Cube, pivot, new Vector3(0, 0.12f * s, 0.3f * s), new Vector3(0.34f, 0.06f, 0.9f) * s, w.Color, glow: true);
+                    Barrel(pivot, 0.12f * s, 0.6f * s, 0.85f * s, dark);
+                    Shapes.Prim(PrimitiveType.Sphere, pivot, new Vector3(0, 0, 1.5f * s), Vector3.one * 0.16f * s, w.Color, glow: true);
+                    len = 1.55f;
+                    break;
+                case GunModel.Flamer:
+                    Shapes.Prim(PrimitiveType.Cylinder, pivot, new Vector3(0, -0.05f * s, 0.15f * s), new Vector3(0.5f, 0.35f, 0.5f) * s, new Color(0.6f, 0.2f, 0.1f))
+                        .localRotation = Quaternion.Euler(90, 0, 0);
+                    Barrel(pivot, 0.26f * s, 0.6f * s, 0.45f * s, dark);
+                    Shapes.Prim(PrimitiveType.Cylinder, pivot, new Vector3(0, 0, 1.08f * s), new Vector3(0.34f, 0.05f, 0.34f) * s, w.Color, glow: true)
+                        .localRotation = Quaternion.Euler(90, 0, 0);
+                    len = 1.15f;
+                    break;
+                case GunModel.Tesla:
+                    Shapes.Prim(PrimitiveType.Cube, pivot, new Vector3(0, 0, 0.15f * s), new Vector3(0.45f, 0.45f, 0.75f) * s, metal);
+                    for (int k = -1; k <= 1; k += 2)
+                        Shapes.Prim(PrimitiveType.Cube, pivot, new Vector3(0.14f * k * s, 0, 0.8f * s), new Vector3(0.06f, 0.06f, 0.7f) * s, dark);
+                    Shapes.Prim(PrimitiveType.Sphere, pivot, new Vector3(0, 0, 0.75f * s), Vector3.one * 0.26f * s, w.Color, glow: true);
+                    for (int k = 0; k < 3; k++)
+                        Shapes.Prim(PrimitiveType.Cylinder, pivot, new Vector3(0, 0, (0.35f + k * 0.12f) * s), new Vector3(0.52f, 0.02f, 0.52f) * s, new Color(0.8f, 0.5f, 0.2f))
+                            .localRotation = Quaternion.Euler(90, 0, 0);
+                    len = 1.15f;
+                    break;
+                case GunModel.Mortar:
+                {
+                    // Короткая толстая труба, задранная на 40° — снаряд уходит навесом
+                    Shapes.Prim(PrimitiveType.Cube, pivot, new Vector3(0, -0.05f * s, 0.05f * s), new Vector3(0.6f, 0.4f, 0.7f) * s, dark);
+                    var tilt = Shapes.Node("Tilt", pivot, new Vector3(0, 0.1f * s, 0.1f * s));
+                    tilt.localRotation = Quaternion.Euler(-40, 0, 0);
+                    Barrel(tilt, 0.42f * s, 0.95f * s, 0.05f * s, metal);
+                    Shapes.Prim(PrimitiveType.Cylinder, tilt, new Vector3(0, 0, 1.0f * s), new Vector3(0.48f, 0.05f, 0.48f) * s, w.Color, glow: true)
+                        .localRotation = Quaternion.Euler(90, 0, 0);
+                    return Shapes.Node("Muzzle", tilt, new Vector3(0, 0, 1.15f * s));
+                }
+                case GunModel.Homing:
+                    Shapes.Prim(PrimitiveType.Cube, pivot, new Vector3(0, 0, 0.1f * s), new Vector3(0.75f, 0.55f, 0.8f) * s, new Color(0.3f, 0.3f, 0.34f));
+                    for (int x = -1; x <= 1; x++)
+                    for (int y = -1; y <= 1; y += 2)
+                        Shapes.Prim(PrimitiveType.Cube, pivot, new Vector3(0.22f * x * s, 0.12f * y * s, 0.51f * s), new Vector3(0.14f, 0.14f, 0.02f) * s, w.Color, glow: true);
+                    Shapes.Prim(PrimitiveType.Cube, pivot, new Vector3(0, 0.33f * s, 0), new Vector3(0.2f, 0.1f, 0.4f) * s, w.Color, glow: true);
+                    len = 0.6f;
                     break;
                 default:
                     Shapes.Prim(PrimitiveType.Cube, pivot, new Vector3(0, 0, 0.1f * s), new Vector3(0.36f, 0.36f, 0.65f) * s, metal);
@@ -316,7 +410,8 @@ namespace RobotsFight
             bool grounded = Cc.isGrounded;
             airTime = grounded ? 0f : airTime + dt;
 
-            Vector3 move = Vector3.ClampMagnitude(Vec.Flat(MoveInput), 1f) * (Def.Speed * (Sprinting ? SprintMultiplier : 1f) * (Flying ? 1.3f : 1f));
+            Vector3 move = Vector3.ClampMagnitude(Vec.Flat(MoveInput), 1f) *
+                           (Def.Speed * (Sprinting ? SprintMultiplier : 1f) * (Flying ? 1.3f : 1f) * (Overdrive ? OverdriveSpeedMult : 1f));
             if (Time.time < dashUntil) move += dashVel;
             if (grounded && velY < 0) velY = -2f;
             velY -= Gravity * dt;
@@ -350,9 +445,13 @@ namespace RobotsFight
             }
 
             // Стрельба (только если торс довернулся)
-            foreach (var w in Weapons) w.Tick(dt);
+            foreach (var w in Weapons)
+            {
+                w.Tick(dt);
+                if (w.Spinner && Time.time - w.LastShot < 0.25f) w.Spinner.Rotate(0, 0, 1300f * dt, Space.Self);
+            }
             bool facing = toAim.sqrMagnitude < 0.01f || Vector3.Angle(torso.forward, toAim) < 25f;
-            if (FireInput && facing)
+            if (FireInput && facing && !Stunned)
             {
                 float dist = Vector3.Distance(torso.position, AimPoint);
                 foreach (var w in Weapons)
@@ -372,6 +471,14 @@ namespace RobotsFight
             if (Repairing || Healing) repairFx.localScale = Vector3.one * (0.4f + 0.15f * Mathf.Sin(Time.time * 12f)) * Def.Scale;
             jetFx.gameObject.SetActive(Flying || (Def.Ability == AbilityType.JumpJet ? !Cc.isGrounded : Time.time < dashUntil));
             jetFx.localScale = Vector3.one * (Flying ? 1.3f + 0.3f * Mathf.Sin(Time.time * 40f) : 1f);
+            overdriveFx.gameObject.SetActive(Overdrive);
+            stunFx.gameObject.SetActive(Stunned);
+            if (Stunned) stunFx.localRotation = Quaternion.Euler(0, Time.time * 400f, 0);
+            if (hoverFx)
+            {
+                float hp = 1f + 0.12f * Mathf.Sin(Time.time * 9f);
+                hoverFx.localScale = new Vector3(1.2f * hp, 0.04f, 1.2f * hp) * Def.Scale;
+            }
 
             // Откат ствола гаубицы после выстрела
             float kick = Mathf.Clamp01(1f - (Time.time - howitzerKickAt) / 0.5f);
@@ -444,7 +551,7 @@ namespace RobotsFight
         /// <summary>Гаубица: навесной снаряд точно в точку прицела (до 260 м), красный круг-предупреждение на месте падения.</summary>
         public bool FireHowitzer()
         {
-            if (!Alive || Time.time < howitzerReadyAt) return false;
+            if (!Alive || Stunned || Time.time < howitzerReadyAt) return false;
             howitzerReadyAt = Time.time + Catalog.HowitzerCooldown;
             var w = Catalog.Howitzer;
             float g = w.Gravity * World.GravityMult;
@@ -470,6 +577,7 @@ namespace RobotsFight
         {
             if (!Alive || Time.time < abilityReadyAt) return false;
             abilityReadyAt = Time.time + Def.AbilityCooldown;
+            AbilityCount++;
             Vector3 dir = Vec.Flat(MoveInput).sqrMagnitude > 0.01f ? Vec.Flat(MoveInput).normalized : transform.forward;
             switch (Def.Ability)
             {
@@ -490,8 +598,60 @@ namespace RobotsFight
                     dashUntil = Time.time + 1.3f;
                     Fx.Blob(transform.position, new Color(1f, 0.55f, 0.1f), 2.5f, 0.3f, 0.4f);
                     break;
+                case AbilityType.Overdrive:
+                    overdriveUntil = Time.time + OverdriveTime;
+                    Fx.Blob(Center, new Color(1f, 0.3f, 0.1f), 3f * Def.Scale, 0.5f, 0.3f);
+                    break;
+                case AbilityType.Emp:
+                    EmpBlast();
+                    break;
+                case AbilityType.Blink:
+                    Blink(dir);
+                    break;
+                case AbilityType.Turret:
+                    Turret.Deploy(this, transform.position + Vec.Flat(torso.forward).normalized * (2.8f * Def.Scale));
+                    break;
             }
             return true;
+        }
+
+        public void Stun(float time) => stunnedUntil = Mathf.Max(stunnedUntil, Time.time + time);
+
+        /// <summary>ЭМИ: урон всем врагам в радиусе и оглушение — 3 с без основного оружия и гаубицы.</summary>
+        void EmpBlast()
+        {
+            var m = Match.I;
+            Fx.Blob(Center, Catalog.Emp.Color, 2f, Catalog.EmpRadius * 2f, 0.35f);
+            Fx.Disc(transform.position, Catalog.EmpRadius, Catalog.Emp.Color, 0.3f);
+            if (!m) return;
+            foreach (var p in m.Pilots)
+            {
+                var e = p.Body;
+                if (!e || !e.Alive || !m.AreEnemies(Pilot, p)) continue;
+                if (Vector3.Distance(e.Center, Center) > Catalog.EmpRadius + e.Cc.radius) continue;
+                Fx.Beam(Center, e.Center, Catalog.Emp.Color, 0.25f, 3);
+                m.Damage(e, Catalog.EmpDamage, Pilot, Catalog.Emp, e.Center);
+                if (e && e.Alive) e.Stun(Catalog.EmpStun);
+            }
+        }
+
+        /// <summary>Телепорт на 24 м по направлению движения — до первой стены, не за пределы арены.</summary>
+        void Blink(Vector3 dir)
+        {
+            dir = Vec.Flat(dir).normalized;
+            float dist = BlinkDistance;
+            Vector3 from = transform.position;
+            if (Phys.SphereCast(Center, Cc.radius * 0.9f, dir, dist, Cc, out var hit) && hit.distance > 0f)
+                dist = Mathf.Max(0f, hit.distance - Cc.radius - 0.3f);
+            Vector3 to = from + dir * dist;
+            float lim = Arena.Half - Cc.radius - 1.5f;
+            to.x = Mathf.Clamp(to.x, -lim, lim);
+            to.z = Mathf.Clamp(to.z, -lim, lim);
+            Fx.Blob(Center, new Color(1f, 0.5f, 0.15f), 3f * Def.Scale, 0.2f, 0.35f);
+            Cc.enabled = false;
+            transform.position = to;
+            Cc.enabled = true;
+            Fx.Blob(Center, new Color(1f, 0.8f, 0.3f), 0.5f, 3.5f * Def.Scale, 0.35f);
         }
 
         /// <summary>Удар мечом: короткий выпад вперёд + дуга 150° перед торсом.</summary>

@@ -507,9 +507,9 @@ namespace RobotsFight
 
         RobotDef PickDef(int i)
         {
-            int maxIndex = wave <= 2 ? 0 : wave <= 4 ? 1 : wave <= 6 ? 2 : 3;
-            // порядок открытия: Стриж → Сокол → Гризли → Титан
-            int[] order = { 0, 3, 1, 2 };
+            // порядок открытия: Стриж → Шершень → Сокол → Феникс → Гризли → Гроза → Бастион → Титан
+            int[] order = { 0, 4, 3, 5, 1, 6, 7, 2 };
+            int maxIndex = Mathf.Min(order.Length - 1, wave <= 1 ? 0 : wave);
             return Catalog.Robots[order[Random.Range(0, maxIndex + 1)]];
         }
 

@@ -163,6 +163,11 @@ namespace RobotsFight
         {
             if (autotest || Screen.height <= 0) return;
             hud.Begin();
+            if (lineup.Count > 0)
+            {
+                DrawLineup();
+                return;
+            }
             if (state == State.Menu)
             {
                 DrawMenu();
@@ -203,32 +208,28 @@ namespace RobotsFight
             if (mode == ModeType.Survival) desc += $"  Рекорд: {PlayerPrefs.GetInt("rf_best_wave", 0)} волн.";
             hud.Label(new Rect(cx - 600, 226, 1200, 56), desc, hud.SSmall, Color.white);
 
-            // Роботы
-            float cw = 290, ch = 290;
-            x0 = cx - (Catalog.Robots.Length * (cw + gap) - gap) / 2;
-            for (int i = 0; i < Catalog.Robots.Length; i++)
+            // Роботы: компактные карточки в ряд + подробности выбранного
+            int rc = Catalog.Robots.Length;
+            float cw = Mathf.Min(225f, (W - 40f) / rc - gap), ch = 110;
+            x0 = cx - (rc * (cw + gap) - gap) / 2;
+            for (int i = 0; i < rc; i++)
             {
                 var d = Catalog.Robots[i];
                 var r = new Rect(x0 + i * (cw + gap), 290, cw, ch);
                 bool sel = robotIndex == i;
                 hud.Box(r, sel ? new Color(0.15f, 0.35f, 0.6f, 0.85f) : new Color(0, 0, 0, 0.6f));
                 if (sel) hud.Box(new Rect(r.x, r.y, r.width, 4), Palette.Gold);
-                float y = r.y + 12;
-                hud.Label(new Rect(r.x, y, cw, 36), $"{i + 1}. {d.Name}", hud.SMid, Color.white);
-                hud.Label(new Rect(r.x, y + 36, cw, 24), d.Role, hud.SSmall, Palette.Gold);
-                y += 70;
-                Stat(r.x + 16, y, "Прочность", d.Hp / 4200f, $"{d.Hp:0}");
-                Stat(r.x + 16, y + 34, "Скорость", d.Speed / 10f, $"{d.Speed:0.#}");
-                var wnames = string.Join(", ", d.Weapons.GroupBy(w => w.Name).Select(g => g.Count() > 1 ? $"{g.Count()}× {g.Key}" : g.Key));
-                hud.Label(new Rect(r.x + 16, y + 70, cw - 32, 50), wnames, hud.STiny, new Color(1f, 0.85f, 0.6f));
-                hud.Label(new Rect(r.x + 16, y + 118, cw - 32, 24), $"Способность: {d.AbilityName}", hud.STiny, new Color(0.5f, 0.9f, 1f));
-                hud.Label(new Rect(r.x + 16, y + 142, cw - 32, 62), d.Description, hud.STiny, new Color(1, 1, 1, 0.75f));
+                hud.Label(new Rect(r.x, r.y + 8, cw, 32), $"{i + 1}. {d.Name}", hud.SMidCenter, Color.white);
+                hud.Label(new Rect(r.x, r.y + 40, cw, 24), d.Role, hud.SSmall, Palette.Gold);
+                hud.Label(new Rect(r.x + 8, r.y + 64, cw - 16, 42), WeaponList(d), hud.STiny, new Color(1f, 0.85f, 0.6f));
                 if (GUI.Button(r, GUIContent.none, GUIStyle.none)) robotIndex = i;
             }
+            DrawRobotDetails(Catalog.Robots[robotIndex], new Rect(cx - 560, 408, 1120, 178));
 
             // Локации
-            float mw = 160, mg = 8;
+            float mg = 8;
             int mapCount = Maps.All.Length + 1;
+            float mw = Mathf.Min(160f, (W - 40f) / mapCount - mg);
             x0 = cx - (mapCount * (mw + mg) - mg) / 2;
             for (int i = -1; i < Maps.All.Length; i++)
             {
@@ -236,7 +237,7 @@ namespace RobotsFight
                 if (Button(new Rect(x0 + (i + 1) * (mw + mg), 596, mw, 44), label, mapIndex == i, new Color(0.4f, 1f, 0.6f), hud.SButtonSmall))
                     mapIndex = i;
             }
-            string mapDesc = mapIndex < 0 ? "Каждый бой — на случайной из 6 локаций." : Maps.All[mapIndex].Description;
+            string mapDesc = mapIndex < 0 ? $"Каждый бой — на случайной из {Maps.All.Length} локаций." : Maps.All[mapIndex].Description;
             hud.Label(new Rect(cx - 600, 644, 1200, 30), mapDesc, hud.SSmall, new Color(0.7f, 1f, 0.8f));
 
             // Сложность
@@ -253,8 +254,45 @@ namespace RobotsFight
                 "WASD — движение · Shift — бег · Space — прыжок (через препятствие — само) · держать Space в воздухе — полёт\n" +
                 "Мышь — обзор · ЛКМ — огонь · ПКМ — зум · Q — способность · F — меч · G — граната\n" +
                 "H / колёсико — гаубица · E — заложить/разминировать бомбу · Tab — таблица · Esc — пауза · M — музыка\n" +
-                "X — аптечка · C — щит · Пока мёртв — клавиши 1-4 выбирают следующего робота",
+                $"X — аптечка · C — щит · Пока мёртв — клавиши 1-{Catalog.Robots.Length} выбирают следующего робота",
                 hud.SSmall, new Color(1, 1, 1, 0.7f));
+        }
+
+        static string WeaponList(RobotDef d) =>
+            string.Join(", ", d.Weapons.GroupBy(w => w.Name).Select(g => g.Count() > 1 ? $"{g.Count()}× {g.Key}" : g.Key));
+
+        static string ChassisName(Chassis c) => c switch
+        {
+            Chassis.Spider => "Паук",
+            Chassis.Tracks => "Гусеницы",
+            Chassis.Hover => "Антиграв",
+            _ => "Двуногий",
+        };
+
+        void DrawRobotDetails(RobotDef d, Rect r)
+        {
+            hud.Box(r, new Color(0, 0, 0, 0.6f));
+            float lx = r.x + 20, y = r.y + 12;
+            hud.Label(new Rect(lx, y, 360, 32), $"<b>{d.Name}</b> · {d.Role}", hud.SSmallLeft, Color.white);
+            Stat(lx, y + 40, "Прочность", d.Hp / 4200f, $"{d.Hp:0}");
+            Stat(lx, y + 72, "Скорость", d.Speed / 10f, $"{d.Speed:0.#}");
+            hud.Label(new Rect(lx, y + 104, 360, 24), $"Шасси: {ChassisName(d.Chassis)}", hud.STinyLeft, new Color(1, 1, 1, 0.75f));
+            hud.Label(new Rect(lx, y + 128, 360, 24), $"Способность [Q]: {d.AbilityName} · откат {d.AbilityCooldown:0} с", hud.STinyLeft,
+                new Color(0.5f, 0.9f, 1f));
+
+            float rx = r.x + 400, rw = r.width - 420;
+            y = r.y + 14;
+            foreach (var g in d.Weapons.GroupBy(w => w))
+            {
+                var w = g.Key;
+                float dps = w.Damage * w.Pellets * w.FireRate;
+                string extra = w.Splash > 0 ? $", взрыв {w.Splash:0.#} м" : w.Chain > 0 ? $", перескок ×{w.Chain}" : w.Homing > 0 ? ", самонаведение" : "";
+                hud.Label(new Rect(rx, y, rw, 26),
+                    $"<color=#{ColorUtility.ToHtmlStringRGB(w.Color)}>■</color> {(g.Count() > 1 ? $"{g.Count()}× " : "")}{w.Name} — {dps:0} урона/с, {w.Range:0} м{extra}",
+                    hud.STinyLeft, new Color(1f, 0.9f, 0.75f));
+                y += 28;
+            }
+            hud.Label(new Rect(rx, r.yMax - 62, rw, 54), d.Description, hud.STinyLeft, new Color(1, 1, 1, 0.8f));
         }
 
         void Stat(float x, float y, string name, float v, string value)
@@ -267,7 +305,7 @@ namespace RobotsFight
         void DrawDeath(Match m)
         {
             float cx = hud.W / 2;
-            var box = new Rect(cx - 440, 300, 880, 300);
+            var box = new Rect(cx - 440, 280, 880, 360);
             hud.Box(box, new Color(0, 0, 0, 0.65f));
             hud.Label(new Rect(box.x, box.y + 14, box.width, 50), "РОБОТ УНИЧТОЖЕН", hud.SMid, Palette.Red);
             var k = m.LastKillerOfPlayer;
@@ -277,13 +315,16 @@ namespace RobotsFight
 
             bool willReturn = m.Player.RespawnAt >= 0 || m.Mode is BombMode;
             if (!willReturn) return;
-            hud.Label(new Rect(box.x, box.y + 140, box.width, 26), "Следующий робот (или клавиши 1-4):", hud.STiny, new Color(1, 1, 1, 0.7f));
+            hud.Label(new Rect(box.x, box.y + 140, box.width, 26), $"Следующий робот (или клавиши 1-{Catalog.Robots.Length}):", hud.STiny,
+                new Color(1, 1, 1, 0.7f));
             var next = m.Player.NextDef ?? m.Player.Def;
-            float bw = 200, gap = 10, x0 = cx - (Catalog.Robots.Length * (bw + gap) - gap) / 2;
+            const int perRow = 4;
+            float bw = 200, gap = 10, x0 = cx - (perRow * (bw + gap) - gap) / 2;
             for (int i = 0; i < Catalog.Robots.Length; i++)
             {
                 var d = Catalog.Robots[i];
-                if (Button(new Rect(x0 + i * (bw + gap), box.y + 172, bw, 70), $"{i + 1}. {d.Name}\n<size=15>{d.Role}</size>", next == d))
+                var br = new Rect(x0 + i % perRow * (bw + gap), box.y + 172 + i / perRow * 80, bw, 70);
+                if (Button(br, $"{i + 1}. {d.Name}\n<size=15>{d.Role}</size>", next == d))
                     m.Player.NextDef = d;
             }
         }
@@ -373,6 +414,7 @@ namespace RobotsFight
                 StopMatch();
                 yield return null;
                 Robot.VaultCount = Robot.FlightCount = Robot.HowitzerCount = Robot.MedkitCount = Robot.ShieldItemCount = Pickup.PickedCount = 0;
+                Robot.AbilityCount = Turret.DeployedCount = 0;
                 var m = Match.Begin(mt, Catalog.Robots[i % Catalog.Robots.Length], Difficulty.Normal, true, map);
                 state = State.Playing;
                 Time.timeScale = scale;
@@ -384,7 +426,7 @@ namespace RobotsFight
                 string line = m
                     ? $"[AUTOTEST] {map.Id}/{mt}: finished={m.Over} result='{m.Result}' details='{m.ResultDetails}' gameTime={m.Elapsed:0}s " +
                       $"real={Time.realtimeSinceStartup - realStart:0.0}s kills={m.Pilots.Sum(p => p.Kills)} " +
-                      $"vaults={Robot.VaultCount} flights={Robot.FlightCount} howitzer={Robot.HowitzerCount} medkits={Robot.MedkitCount} shields={Robot.ShieldItemCount} pickups={Pickup.PickedCount} errors={errors - errBefore}"
+                      $"vaults={Robot.VaultCount} flights={Robot.FlightCount} howitzer={Robot.HowitzerCount} medkits={Robot.MedkitCount} shields={Robot.ShieldItemCount} pickups={Pickup.PickedCount} abilities={Robot.AbilityCount} turrets={Turret.DeployedCount} errors={errors - errBefore}"
                     : $"[AUTOTEST] {map.Id}/{mt}: match object vanished!";
                 Debug.Log(line);
                 report.AppendLine(line);
@@ -422,15 +464,78 @@ namespace RobotsFight
                 var map = Maps.All[i];
                 var mt = modes[i % modes.Length];
                 StopMatch();
-                Match.Begin(mt, Catalog.Robots[(i + 1) % Catalog.Robots.Length], Difficulty.Normal, true, map);
+                var sm = Match.Begin(mt, Catalog.Robots[(i + 1) % Catalog.Robots.Length], Difficulty.Normal, true, map);
                 state = State.Playing;
                 if (MusicPlayer.I) MusicPlayer.I.Play(map.Music);
                 yield return new WaitForSecondsRealtime(mt == ModeType.Survival ? 14f : 20f);
+                // Не снимаем экран смерти — ждём, пока игрок снова в бою
+                for (float w = 0; w < 15f && sm && !sm.Over && !sm.Player.IsAlive; w += Time.unscaledDeltaTime) yield return null;
+                yield return new WaitForSecondsRealtime(0.5f);
                 ScreenCapture.CaptureScreenshot(System.IO.Path.Combine(dir, $"{i + 1}_{map.Id}.png"));
                 yield return null;
                 yield return null;
             }
+
+            yield return Lineup(System.IO.Path.Combine(dir, "robots.png"));
             Application.Quit(0);
+        }
+
+        // ---------------------------------------------------------------- Гараж: все роботы в ряд (для README)
+        readonly List<Robot> lineup = new();
+
+        IEnumerator Lineup(string file)
+        {
+            StopMatch();
+            var map = Maps.All[0];
+            var m = Match.Begin(ModeType.TeamDeathmatch, Catalog.Robots[0], Difficulty.Normal, true, map);
+            state = State.Playing;
+            yield return null;
+            foreach (var p in m.Pilots) m.DespawnPilot(p);
+            Projectiles.Clear();
+            // Убираем укрытия вокруг площадки, чтобы не лезли в кадр
+            foreach (Transform t in m.Arena.Root)
+                if (t.name == "Cover" && Vec.FlatDist(t.position, new Vector3(0, 0, -6)) < 30f) t.gameObject.SetActive(false);
+
+            // Два ряда по 4 лицом к камере; задний ряд виден поверх переднего — камера сверху
+            int n = Catalog.Robots.Length;
+            for (int i = 0; i < n; i++)
+            {
+                int row = i / 4, col = i % 4;
+                var pilot = new Pilot { Name = Catalog.Robots[i].Name, Team = i % 2, Color = Palette.Ffa(i), Def = Catalog.Robots[i] };
+                var pos = new Vector3((col - 1.5f) * 6.5f, 0.1f, row == 0 ? 2f : -6f);
+                var r = Robot.Create(pilot, Catalog.Robots[i], pos, Quaternion.Euler(0, 180f, 0), m.transform);
+                r.AimPoint = new Vector3(pos.x * 0.5f, 4f, -30f);
+                lineup.Add(r);
+            }
+            var cam = Camera.main;
+            var pc = cam.GetComponent<PlayerCamera>();
+            if (pc) pc.enabled = false;
+            cam.fieldOfView = 40f;
+            var camPos = new Vector3(0, 13f, -30f);
+            cam.transform.SetPositionAndRotation(camPos, Quaternion.LookRotation(new Vector3(0, 1.2f, -2.5f) - camPos));
+            yield return new WaitForSecondsRealtime(2.5f);
+            ScreenCapture.CaptureScreenshot(file);
+            yield return null;
+            yield return null;
+            lineup.Clear();
+            if (pc) pc.enabled = true;
+        }
+
+        void DrawLineup()
+        {
+            var cam = Camera.main;
+            hud.Label(new Rect(0, 24, hud.W, 70), "ГАРАЖ", hud.SBig, Palette.Gold);
+            foreach (var r in lineup)
+            {
+                if (!r) continue;
+                Vector3 sp = cam.WorldToScreenPoint(r.Top + Vector3.up * 0.6f);
+                if (sp.z <= 0) continue;
+                float s = Hud.H / Screen.height;
+                var p = new Vector2(sp.x * s, (Screen.height - sp.y) * s);
+                hud.Box(new Rect(p.x - 95, p.y - 54, 190, 50), new Color(0, 0, 0, 0.55f));
+                hud.Label(new Rect(p.x - 95, p.y - 54, 190, 26), $"<b>{r.Def.Name}</b>", hud.SSmall, Color.white);
+                hud.Label(new Rect(p.x - 95, p.y - 30, 190, 22), r.Def.Role, hud.STiny, Palette.Gold);
+            }
         }
 
         void OnLog(string condition, string stack, LogType type)

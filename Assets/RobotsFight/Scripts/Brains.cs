@@ -135,6 +135,11 @@ namespace RobotsFight
                     unstuckUntil = Time.time + 1f;
                     unstuckDir = Quaternion.Euler(0, Random.Range(100f, 260f), 0) * desired.normalized;
                     if (R.Def.Ability == AbilityType.JumpJet) R.UseAbility();
+                    else if (R.Def.Ability == AbilityType.Blink && R.AbilityReadyIn <= 0)
+                    {
+                        R.MoveInput = unstuckDir;
+                        R.UseAbility();
+                    }
                     else R.Jump();
                 }
             }
@@ -168,7 +173,7 @@ namespace RobotsFight
                     aimJitterIn = 0.4f;
                     aimError = Random.insideUnitSphere * ((1.25f - Skill) * 0.05f * dist);
                 }
-                float projSpeed = R.Weapons[0].Def.Speed;
+                float projSpeed = Mathf.Max(20f, R.Weapons[0].Def.Speed);
                 Vector3 lead = target.Velocity * (dist / projSpeed) * Mathf.Lerp(0.3f, 1f, Skill);
                 R.AimPoint = target.Center + lead + aimError;
                 R.FireInput = reaction <= 0 && dist < R.Def.MaxRange * 0.95f;
@@ -245,7 +250,38 @@ namespace RobotsFight
                 case AbilityType.JumpJet:
                     if (fighting && Random.value < 0.08f) R.UseAbility();
                     break;
+                case AbilityType.Overdrive:
+                    if (fighting && target && Vector3.Distance(R.Center, target.Center) < R.Def.MaxRange * 0.7f) R.UseAbility();
+                    break;
+                case AbilityType.Emp:
+                    if (fighting && EnemiesNear(Catalog.EmpRadius * 0.85f) > 0) R.UseAbility();
+                    break;
+                case AbilityType.Blink:
+                    // Подбит — телепорт прочь; к далёкой цели — телепорт вперёд; в бою — врываемся вплотную (огнемёты)
+                    if (fighting && hp < 0.3f) R.UseAbility();
+                    else if (obj.HasValue && !fighting && Vec.FlatDist(obj.Value.Pos, R.transform.position) > 45f && Random.value < 0.3f) R.UseAbility();
+                    else if (fighting && target && Vec.FlatDist(target.transform.position, R.transform.position) is > 25f and < 40f && Random.value < 0.25f)
+                    {
+                        R.MoveInput = Vec.Flat(target.transform.position - R.transform.position).normalized;
+                        R.UseAbility();
+                    }
+                    break;
+                case AbilityType.Turret:
+                    if (fighting || underFire) R.UseAbility();
+                    break;
             }
+        }
+
+        int EnemiesNear(float radius)
+        {
+            var m = Match.I;
+            int n = 0;
+            foreach (var p in m.Pilots)
+            {
+                var e = p.Body;
+                if (e && e.Alive && m.AreEnemies(R.Pilot, p) && Vector3.Distance(e.Center, R.Center) < radius) n++;
+            }
+            return n;
         }
 
         void PickTarget(Match match)
@@ -355,7 +391,7 @@ namespace RobotsFight
         {
             // Лаву обходим как стену
             var arena = Match.I.Arena;
-            if (arena.Lava.Count > 0 && (arena.InLava(origin + dir * 3f) || arena.InLava(origin + dir * (dist + 3f)))) return true;
+            if (arena.Lava.Count > 0 && !R.Hovering && (arena.InLava(origin + dir * 3f) || arena.InLava(origin + dir * (dist + 3f)))) return true;
             if (!Phys.SphereCast(origin, radius, dir, dist, R.Cc, out var hit)) return false;
             if (hit.distance <= 0f) return false; // стартовое пересечение (земля и т.п.)
             return !hit.collider.GetComponent<Robot>();

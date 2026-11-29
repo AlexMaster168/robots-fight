@@ -235,8 +235,9 @@ namespace RobotsFight
                 for (int i = 0; i < Pilots.Count; i++)
                 {
                     var b = Pilots[i].Body;
-                    if (b && b.Alive && b.transform.position.y < 0.8f && Arena.InLava(b.transform.position))
-                        Damage(b, LavaDps * dt, null, Catalog.Lava, b.transform.position);
+                    // Парящие (Феникс) над лавой/кислотой не горят
+                    if (b && b.Alive && !b.Hovering && b.transform.position.y < 0.8f && Arena.InLava(b.transform.position))
+                        Damage(b, LavaDps * dt, null, Arena.Map.Hazard, b.transform.position);
                 }
 
             for (int i = 0; i < Pilots.Count && !Over; i++)

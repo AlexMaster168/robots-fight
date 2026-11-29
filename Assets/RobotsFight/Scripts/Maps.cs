@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace RobotsFight
 {
-    public enum CoverStyle { Industrial, Desert, Snow, City, Volcano, Moon }
+    public enum CoverStyle { Industrial, Desert, Snow, City, Volcano, Moon, Jungle, Harbor, Alien }
 
     /// <summary>
     /// Локация: внешний вид, освещение, генерация укрытий, гравитация и свой трек.
@@ -23,6 +23,9 @@ namespace RobotsFight
 
         public float Gravity = 1f;
         public MusicStyle Music;
+
+        /// <summary>Чем жгут опасные озёра на карте (лава, кислота) — для килфида и подсказки на HUD.</summary>
+        public WeaponDef Hazard = Catalog.Lava;
     }
 
     public static class Maps
@@ -102,6 +105,43 @@ namespace RobotsFight
                 SolidSky = true, SkyColor = new Color(0.01f, 0.01f, 0.03f), Gravity = 0.35f,
                 Music = new MusicStyle { Id = "moon", Bpm = 84, Roots = new[] { 47, 43, 50, 45 }, Minor = new[] { true, false, false, false },
                     Drums = DrumKit.Ambient, Lead = Wave.Sine, Pads = true, Arp16 = false, Seed = 69 },
+            },
+            new()
+            {
+                Id = "jungle", Name = "Джунгли", Style = CoverStyle.Jungle, Seed = 3141,
+                Description = "Тропический лес: толстые стволы, руины храмов, ступенчатые пирамиды и влажный туман.",
+                GroundA = new Color(0.22f, 0.34f, 0.16f), GroundB = new Color(0.2f, 0.31f, 0.15f), Line = new Color(0.75f, 0.65f, 0.3f),
+                Wall = new Color(0.15f, 0.22f, 0.12f), CoverLow = new Color(0.45f, 0.45f, 0.38f), CoverHigh = new Color(0.36f, 0.25f, 0.16f),
+                Accent = new Color(0.3f, 0.62f, 0.22f), Accent2 = new Color(0.4f, 1f, 0.75f),
+                Fog = new Color(0.45f, 0.58f, 0.45f), Ambient = new Color(0.4f, 0.48f, 0.38f), SunColor = new Color(1f, 0.93f, 0.75f),
+                SunIntensity = 1.1f, FogStart = 40f, FogEnd = 260f, SunEuler = new Vector3(58, 140, 0),
+                Music = new MusicStyle { Id = "jungle", Bpm = 124, Roots = new[] { 43, 46, 41, 48 }, Minor = new[] { true, false, false, true },
+                    Drums = DrumKit.Breakbeat, Lead = Wave.Tri, LeadLp = 0.35f, Pads = true, Seed = 87 },
+            },
+            new()
+            {
+                Id = "harbor", Name = "Порт", Style = CoverStyle.Harbor, Seed = 1914,
+                Description = "Грузовой терминал: штабели контейнеров, портальные краны и лабиринт проходов.",
+                GroundA = new Color(0.34f, 0.36f, 0.38f), GroundB = new Color(0.31f, 0.33f, 0.35f), Line = new Color(0.95f, 0.8f, 0.15f),
+                Wall = new Color(0.2f, 0.25f, 0.3f), CoverLow = new Color(0.55f, 0.45f, 0.3f), CoverHigh = new Color(0.9f, 0.62f, 0.1f),
+                Accent = new Color(1f, 0.82f, 0.2f), Accent2 = new Color(1f, 0.3f, 0.2f),
+                Fog = new Color(0.6f, 0.66f, 0.72f), Ambient = new Color(0.5f, 0.53f, 0.58f), SunColor = new Color(1f, 0.92f, 0.82f),
+                SunIntensity = 1.05f, FogStart = 70f, FogEnd = 380f, SunEuler = new Vector3(35, -120, 0),
+                Music = new MusicStyle { Id = "harbor", Bpm = 128, Roots = new[] { 40, 43, 45, 38 }, Minor = new[] { true, false, true, false },
+                    Drums = DrumKit.FourOnFloor, Lead = Wave.Saw, LeadLp = 0.25f, Seed = 19 },
+            },
+            new()
+            {
+                Id = "alien", Name = "Чужая планета", Style = CoverStyle.Alien, Seed = 4004,
+                Description = "Светящиеся кристаллы, гигантские грибы и кислотные озёра. Гравитация ×0.7.",
+                GroundA = new Color(0.2f, 0.13f, 0.27f), GroundB = new Color(0.18f, 0.115f, 0.24f), Line = new Color(0.5f, 1f, 0.3f),
+                Wall = new Color(0.13f, 0.08f, 0.18f), CoverLow = new Color(0.32f, 0.2f, 0.4f), CoverHigh = new Color(0.4f, 0.25f, 0.5f),
+                Accent = new Color(0.25f, 1f, 0.85f), Accent2 = new Color(1f, 0.3f, 0.9f),
+                Fog = new Color(0.22f, 0.1f, 0.3f), Ambient = new Color(0.38f, 0.3f, 0.48f), SunColor = new Color(0.75f, 1f, 0.85f),
+                SunIntensity = 0.8f, FogStart = 50f, FogEnd = 300f, SunEuler = new Vector3(45, 30, 0),
+                SolidSky = true, SkyColor = new Color(0.14f, 0.05f, 0.2f), Gravity = 0.7f, Hazard = Catalog.Acid,
+                Music = new MusicStyle { Id = "alien", Bpm = 96, Roots = new[] { 44, 49, 42, 47 }, Minor = new[] { true, true, false, false },
+                    Drums = DrumKit.HalfTime, Lead = Wave.Sine, LeadLp = 0.5f, Pads = true, Seed = 42 },
             },
         };
 
